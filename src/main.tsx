@@ -13,6 +13,8 @@ import { dataURL, download, importProject, loadCollection, newProject, saveColle
 import { cloneOriginal, isArchitecture, isOpening, itemFromPreset, original, originalProjectName, roomArea, roomName, rooms, type Entity, type Vector } from './scene';
 import { parseAsset } from './meshes';
 import { createViewport, type RenderSettings, type Tool, type View, type ViewportAPI } from './viewport';
+//@ts-check 
+// @ts-ignore CSS is loaded by the bundler, not TypeScript.
 import './style.css';
 
 const moves = [
