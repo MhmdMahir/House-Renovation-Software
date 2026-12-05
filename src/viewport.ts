@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
@@ -32,8 +33,9 @@ type Callbacks = {
   message: (value: string) => void;
 };
 
-function world() {
+function world(environment: T.Texture) {
   const scene = new T.Scene();
+  scene.environment = environment;
   const building = new T.Group();
   scene.add(building);
   const fill = new T.HemisphereLight('#fffcf4', '#b8a2ab', 2.4);
@@ -48,14 +50,16 @@ function world() {
   sun.shadow.radius = 3;
   const side = new T.DirectionalLight('#e3e7ff', .48);
   side.position.set(8, 6, -13);
-  scene.add(fill, sun, sun.target, side);
+  const windowBounce = new T.PointLight('#f7f0df', 14, 8, 2);
+  windowBounce.position.set(8.84, 1.82, -8.31);
+  scene.add(fill, sun, sun.target, side, windowBounce);
   const ground = new T.Mesh(new T.PlaneGeometry(160, 160), new T.ShadowMaterial({ opacity: .22, depthWrite: false }));
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -.154;
   ground.receiveShadow = true;
   ground.renderOrder = -1;
   scene.add(ground);
-  return { scene, building, ground, sun, fill, side, planes: new Map<string, T.Plane>(), entries: new Map<string, { mesh: T.Group; signature: string }>() };
+  return { scene, building, ground, sun, fill, side, windowBounce, planes: new Map<string, T.Plane>(), entries: new Map<string, { mesh: T.Group; signature: string }>() };
 }
 
 type World = ReturnType<typeof world>;
@@ -64,6 +68,9 @@ const setPose = (object: T.Object3D, item: Entity) => {
   object.rotation.set(...item.rotation.map(value => value * degree) as Vector);
   object.scale.setScalar(1);
   object.visible = !item.hidden;
+  for (const child of object.children) {
+    if (child.userData.visualOnly) child.visible = Math.abs(item.position[1]) < .02 && Math.abs(item.rotation[0]) + Math.abs(item.rotation[2]) < .1;
+  }
 };
 
 export function createViewport(host: HTMLDivElement, labelHost: HTMLDivElement, stage: HTMLElement, callbacks: Callbacks) {
@@ -72,13 +79,18 @@ export function createViewport(host: HTMLDivElement, labelHost: HTMLDivElement, 
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.65));
   renderer.outputColorSpace = T.SRGBColorSpace;
   renderer.toneMapping = T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.07;
+  renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.localClippingEnabled = true;
   renderer.domElement.setAttribute('aria-label', 'Interactive apartment model');
   host.appendChild(renderer.domElement);
-  const current = world();
+  const pmrem = new T.PMREMGenerator(renderer);
+  const roomEnvironment = new RoomEnvironment();
+  const environment = pmrem.fromScene(roomEnvironment, .03);
+  roomEnvironment.dispose();
+  pmrem.dispose();
+  const current = world(environment.texture);
   let baseline: World | null = null;
   let originals: readonly Entity[] = [];
   let comparisonEntities: readonly Entity[] = [];
@@ -224,9 +236,12 @@ export function createViewport(host: HTMLDivElement, labelHost: HTMLDivElement, 
 
   function updatePresentation() {
     const apply = (world: World, items: readonly Entity[], night: boolean) => {
-      world.fill.intensity = night ? .45 : 2.40;
-      world.sun.intensity = night ? .20 : 2.35;
-      world.side.intensity = night ? .20 : .48;
+      const interior = view === 'walk';
+      world.fill.intensity = night ? .26 : interior ? .78 : 1.48;
+      world.sun.intensity = night ? .14 : interior ? 1.15 : 2.15;
+      world.side.intensity = night ? .09 : interior ? .25 : .50;
+      world.scene.environmentIntensity = night ? .06 : interior ? .26 : .40;
+      world.windowBounce.intensity = night || view === '2d' ? 0 : interior ? 6 : 3;
       world.sun.castShadow = view !== '2d';
       world.ground.visible = view !== '2d';
       setCutaway(world, items);
@@ -241,7 +256,7 @@ export function createViewport(host: HTMLDivElement, labelHost: HTMLDivElement, 
     const box = new T.Box3();
     mesh.updateWorldMatrix(true, true);
     mesh.traverseVisible(child => {
-      if (!(child instanceof T.Mesh)) return;
+      if (!(child instanceof T.Mesh) || child.userData.visualOnly) return;
       if (!child.geometry.boundingBox) child.geometry.computeBoundingBox();
       const bounds = child.geometry.boundingBox!.clone().applyMatrix4(child.matrixWorld);
       const plane = (Array.isArray(child.material) ? child.material[0] : child.material).clippingPlanes?.[0];
@@ -350,7 +365,7 @@ export function createViewport(host: HTMLDivElement, labelHost: HTMLDivElement, 
     if (settings.tool === 'measure' && next.tool !== 'measure') clearMeasure();
     settings = next;
     if (settings.compare && !baseline) {
-      baseline = world();
+      baseline = world(environment.texture);
       comparisonEntities = originals;
       sync(baseline, comparisonEntities);
     }
@@ -401,7 +416,7 @@ export function createViewport(host: HTMLDivElement, labelHost: HTMLDivElement, 
     const hits = raycaster.intersectObject(current.building, true);
     let chosen: { id: string; point: T.Vector3 } | undefined;
     for (const hit of hits) {
-      if (!(hit.object instanceof T.Mesh)) continue;
+      if (!(hit.object instanceof T.Mesh) || hit.object.userData.visualOnly) continue;
       const materials = Array.isArray(hit.object.material) ? hit.object.material : [hit.object.material];
       if (materials[0].clippingPlanes?.some((plane: T.Plane) => plane.distanceToPoint(hit.point) < -.001)) continue;
       let node: T.Object3D | null = hit.object;
@@ -461,12 +476,12 @@ export function createViewport(host: HTMLDivElement, labelHost: HTMLDivElement, 
     for (const object of objects) {
       const item = byId.get(object.userData.entity);
       if (!item || isArchitecture(item) || item.kind === 'rug') continue;
-      const bounds = new T.Box3().setFromObject(object).expandByScalar(-.027);
+      const bounds = visibleBox(object).expandByScalar(-.027);
       if (otherItems.some(other => {
         const candidate = current.entries.get(other.id)?.mesh;
         if (!candidate?.visible) return false;
         if (other.kind === 'wall') return candidate.children.some(piece => piece instanceof T.Mesh && new T.Box3().setFromObject(piece).intersectsBox(bounds));
-        return new T.Box3().setFromObject(candidate).intersectsBox(bounds);
+        return visibleBox(candidate).intersectsBox(bounds);
       })) return true;
     }
     return false;
@@ -690,6 +705,12 @@ export function createViewport(host: HTMLDivElement, labelHost: HTMLDivElement, 
 
   return {
     setEntities, setSettings, setComparison, setView, reset, focus, clearMeasure,
+    livingCamera() {
+      setView('walk');
+      firstPerson.position.set(9.48, 1.58, -4.34);
+      firstPerson.lookAt(8.48, 1.26, -7.42);
+      request();
+    },
     zoom: (factor: number) => {
       if (view === 'walk') {
         firstPerson.zoom = T.MathUtils.clamp(firstPerson.zoom * factor, .65, 3);
@@ -752,6 +773,7 @@ export function createViewport(host: HTMLDivElement, labelHost: HTMLDivElement, 
         world.ground.material.dispose();
         world.sun.shadow.dispose();
       }
+      environment.dispose();
       renderer.dispose();
       renderer.domElement.remove();
       labelHost.replaceChildren();
