@@ -56,7 +56,6 @@ function App() {
   const [compare, setCompare] = useState<RenderSettings['compare']>(null);
   const [split, setSplit] = useState(.50);
   const [compareId, setCompareId] = useState('');
-  const [interiorPreview, setInteriorPreview] = useState(false);
   const [walkLocked, setWalkLocked] = useState(false);
   const [distance, setDistance] = useState<number | null>(null);
   const [message, setMessage] = useState('');
@@ -306,7 +305,6 @@ function App() {
     } catch (error) { report(error instanceof Error ? error.message : 'The texture could not be read.'); }
   }
   function changeView(next: View) {
-    setInteriorPreview(false);
     setView(next);
     viewport.current?.setView(next);
     if (next === 'walk') {
@@ -565,7 +563,7 @@ function App() {
             </div>
             {originalOnly && <div className="original-chip"><LockKeyhole size={13}/> Original reference</div>}
             {modelError && <div className="walk-overlay"><h3>WebGL is unavailable</h3><p>Enable browser graphics acceleration to open the 3D model. Scene objects and project tools are available from the sidebars.</p></div>}
-            {view === 'walk' && !interiorPreview && !walkLocked && !modelError && <div className="walk-overlay"><Footprints size={26}/><h3>Walk through the apartment</h3><p>Use the mouse to look and WASD or arrow keys to walk. Press Esc to release the pointer.</p><button className="primary-button" onClick={() => viewport.current?.enter()}>Enter walkthrough</button></div>}
+            {view === 'walk' && !walkLocked && !modelError && <div className="walk-overlay"><Footprints size={26}/><h3>Walk through the apartment</h3><p>Use the mouse to look and WASD or arrow keys to walk. Press Esc to release the pointer.</p><button className="primary-button" onClick={() => viewport.current?.enter()}>Enter walkthrough</button></div>}
             {view === 'walk' && walkLocked && <div className="crosshair"><Crosshair size={22}/></div>}
             {tool === 'measure' && view !== 'walk' && !compare && <div className="measure-chip"><Ruler size={16}/>{distance === null ? 'Select two points in the model' : distance.toFixed(3) + ' m · model estimate'}
               {distance !== null && <button onClick={() => viewport.current?.clearMeasure()}>Clear</button>}</div>}
@@ -589,13 +587,6 @@ function App() {
             </div>}
             <div className="stage-bottom">
               <div className="stage-tools">
-                <button className="interior-button" aria-pressed={interiorPreview} onClick={() => {
-                  if (interiorPreview) { changeView('3d'); setRoom(''); return; }
-                  changeView('walk');
-                  viewport.current?.livingCamera();
-                  setInteriorPreview(true);
-                  setRoom('living');
-                }}><Camera size={15}/>{interiorPreview ? 'Return to editor' : 'Living room view'}</button>
                 <ToolButton title="Viewport settings" active={settingsOpen} onClick={() => setSettingsOpen(value => !value)}><Settings2 size={16}/></ToolButton>
                 <ToolButton title={projectState.night ? 'Day lighting' : 'Night lighting'} disabled={originalOnly || !!compare} onClick={() => amend(state => ({ ...state, night: !state.night }))}>{projectState.night ? <Moon size={16}/> : <Sun size={17}/>}</ToolButton>
                 <ToolButton title="Camera positions and screenshots" onClick={() => setPanel('bookmarks')}><Camera size={17}/></ToolButton>
@@ -612,7 +603,7 @@ function App() {
           </div>
           <div className="editor-footer">
             <span><Box size={14}/><strong>{room ? roomName(room) : 'Apartment overview'}</strong><i/>{room ? roomArea(room).toFixed(1) + ' m² est.' : '920 sq ft est.'}</span>
-            <span className="view-hint">{view === 'walk' ? (interiorPreview ? 'Living room camera' : 'WASD to walk') : view === '2d' ? 'Right drag to pan · Scroll to zoom' : 'Drag to orbit · Scroll to zoom · Right drag to pan'}</span>
+            <span className="view-hint">{view === 'walk' ? 'WASD to walk' : view === '2d' ? 'Right drag to pan · Scroll to zoom' : 'Drag to orbit · Scroll to zoom · Right drag to pan'}</span>
           </div>
         </div>
         <div className="workspace-footer">
