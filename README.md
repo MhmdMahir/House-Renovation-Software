@@ -236,3 +236,9 @@ Projects and checkpoints are stored separately from the source model.
   compressed glTF models require conversion before import.
 - Projects are browser-local. Use JSON exports for backup and transfer
   between browsers or devices.
+
+## Beginner documentation
+
+- [Project overview and architecture](docs/01-project-overview.md)
+- [Windows installation and configuration](docs/02-installation-guide.md)
+- [Usage, testing, troubleshooting and recovery](docs/03-usage-testing-recovery.md)
